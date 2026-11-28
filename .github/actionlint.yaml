@@ -1,0 +1,6 @@
+# actionlint 1.7.12 does not know GitHub's self-repository syntax yet (`uses: $/...`, added July 2026).
+# This ignores only that one message. Anything else wrong at `uses:` still fails.
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'

@@ -1,0 +1,55 @@
+# Proves the reusable workflows work, by calling them on this repository and on the small
+# Python project in tests/fixture-python. It runs on every pull request, on every push to main
+# and once a week, because new advisories appear even when nothing here changes.
+name: selftest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Workflow syntax (actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make lint
+
+  security:
+    name: security.yml
+    permissions:
+      contents: read
+      security-events: write # the called workflow publishes Trivy and CodeQL results
+    uses: $/.github/workflows/security.yml
+    with:
+      python-paths: tests/fixture-python/hello
+      python-locks: tests/fixture-python/requirements.lock
+      codeql-languages: '["actions","python"]'
+
+  # A repository with no Python calls it like this. The Python and CodeQL jobs must skip cleanly.
+  security-no-inputs:
+    name: security.yml with no inputs
+    permissions:
+      contents: read
+      security-events: write # the called workflow publishes Trivy and CodeQL results
+    uses: $/.github/workflows/security.yml
+
+  python-ci:
+    name: python-ci.yml
+    uses: $/.github/workflows/python-ci.yml
+    with:
+      python-versions: '["3.11","3.13"]'
+      working-directory: tests/fixture-python

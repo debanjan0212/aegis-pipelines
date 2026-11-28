@@ -1,0 +1,155 @@
+# The security checks for every repository in the Aegis family, written once.
+# A repository calls this file instead of keeping its own copy (see README.md).
+#
+# Every action is pinned to a full commit SHA, not a tag. Tags can be moved:
+# in March 2026 an attacker re-pointed trivy-action tags at malware. A SHA cannot
+# be moved. Dependabot proposes updates to the pins.
+#
+# The calling job must grant `security-events: write`, or the Trivy upload and
+# CodeQL cannot publish to the Security tab. That tab needs a public repository
+# (or GitHub Advanced Security on a private one).
+name: security (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      python-paths:
+        description: Folders for Bandit to read, separated by spaces. Leave empty to skip the Python job.
+        type: string
+        default: ""
+      python-locks:
+        description: Hashed lock files for pip-audit, separated by spaces. Leave empty to audit the project at the repository root.
+        type: string
+        default: ""
+      codeql-languages:
+        description: 'CodeQL languages as a JSON list, for example ["python","actions"]. An empty list skips CodeQL.'
+        type: string
+        default: "[]"
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    name: Workflow security (zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Fails on an action that is not pinned to a commit, on untrusted text used inside a script,
+      # and on permissions wider than a job needs. The token lets it check each pinned commit
+      # really belongs to the action's own repository.
+      - name: Audit .github/workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pipx run --spec zizmor==1.33.1 zizmor --no-progress .
+
+  python:
+    name: Python (Bandit and pip-audit)
+    if: inputs.python-paths != ''
+    runs-on: ubuntu-latest
+    env:
+      PYTHON_PATHS: ${{ inputs.python-paths }}
+      PYTHON_LOCKS: ${{ inputs.python-locks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install bandit==1.9.4 pip-audit==2.10.1
+      - name: Static analysis (medium or worse fails)
+        # unquoted on purpose: the input is a list of folders
+        run: bandit -q -ll -r $PYTHON_PATHS
+      - name: Known vulnerabilities in the dependencies
+        run: |
+          if [ -z "$PYTHON_LOCKS" ]; then
+            pip-audit . --progress-spinner off
+          else
+            for lock in $PYTHON_LOCKS; do
+              pip-audit -r "$lock" --require-hashes --disable-pip --progress-spinner off
+            done
+          fi
+
+  secrets:
+    name: Secret scan (gitleaks, full history)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks, checked against its published checksum
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks" && tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/gitleaks" gitleaks && rm gitleaks.tar.gz
+      - run: '"$RUNNER_TEMP/gitleaks/gitleaks" git . --redact --no-banner'
+
+  trivy:
+    name: Trivy (dependencies, secrets, Dockerfile, Kubernetes and IaC config)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload results to the repo's Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan and record
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          format: sarif
+          output: trivy.sarif
+          exit-code: "0"
+      - name: Publish to the Security tab
+        if: always() && github.event.pull_request.head.repo.fork != true
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+      - name: Fail on anything high or critical that has a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: "1"
+          skip-setup-trivy: true
+
+  codeql:
+    name: Static analysis (CodeQL)
+    if: inputs.codeql-languages != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # publish CodeQL results to the repo's Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(inputs.codeql-languages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-extended
+          build-mode: none
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: "/language:${{ matrix.language }}"
