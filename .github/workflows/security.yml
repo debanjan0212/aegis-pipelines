@@ -61,17 +61,18 @@ jobs:
           python-version: "3.13"
       - run: pip install bandit==1.9.4 pip-audit==2.10.1
       - name: Static analysis (medium or worse fails)
-        # unquoted on purpose: the input is a list of folders
-        run: bandit -q -ll -r $PYTHON_PATHS
+        run: |
+          read -ra paths <<< "$PYTHON_PATHS"
+          bandit -q -ll -r "${paths[@]}"
       - name: Known vulnerabilities in the dependencies
         run: |
-          if [ -z "$PYTHON_LOCKS" ]; then
+          read -ra locks <<< "$PYTHON_LOCKS"
+          if [ "${#locks[@]}" -eq 0 ]; then
             pip-audit . --progress-spinner off
-          else
-            for lock in $PYTHON_LOCKS; do
-              pip-audit -r "$lock" --require-hashes --disable-pip --progress-spinner off
-            done
           fi
+          for lock in "${locks[@]}"; do
+            pip-audit -r "$lock" --require-hashes --disable-pip --progress-spinner off
+          done
 
   secrets:
     name: Secret scan (gitleaks, full history)

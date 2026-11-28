@@ -91,7 +91,7 @@ Always call these workflows with a full commit SHA and the version in a comment.
 
 ## Work on this repository
 
-You need `make`, `pipx` and Python 3.11 or newer.
+You need `make`, `pipx` and Python 3.11 or newer. Install [shellcheck](https://github.com/koalaman/shellcheck#installing) as well: with it, `make lint` also checks the shell scripts inside the workflows, the way CI does.
 
 ```bash
 make check    # lint, scan and test: everything below
