@@ -26,7 +26,7 @@ The CI and security checks for the Aegis family, written once. Each repository c
 
 ### 1. Call the security workflow
 
-Put this in `.github/workflows/security.yml` in your repository. Replace the commit SHA with the one from the latest release of this repository.
+Put this in `.github/workflows/security.yml` in your repository. Replace the commit SHA with the one from the latest release of this repository. For v0.1.0 that is `ecfdc7449b0ddd1359cda91a57544810aa22d4f9`.
 
 ```yaml
 name: security
@@ -48,7 +48,7 @@ jobs:
       security-events: write
     uses: debanjan0212/aegis-pipelines/.github/workflows/security.yml@FULL_COMMIT_SHA # v0.1.0
     with:
-      python-paths: themis
+      python-paths: src
       python-locks: requirements.lock
       codeql-languages: '["python","actions"]'
 ```
@@ -104,14 +104,14 @@ Every change goes on a branch and reaches `main` by pull request. The pull reque
 
 ## Not here yet
 
-Each of these is added together with the first repository that needs it, so it is tested against real code.
+Each of these is written first in the repository that needs it, so it is tested against real code before it is shared.
 
-| Workflow | Arrives with |
+| Workflow | Where it is today |
 |---|---|
-| IaC checks for OpenTofu and Terragrunt | `aegis-infra` |
-| Node CI | `aegis-web` |
-| Image build, scan, sign and contents list | the first service that publishes an image |
-| Release | `aegis-deploy` |
+| IaC checks for OpenTofu and Terragrunt | In `aegis-infra`'s own `ci.yml` |
+| Node CI | In `aegis-web`'s own `ci.yml` |
+| Image build, scan, sign and contents list | Nowhere yet. It arrives with the first service that publishes an image |
+| Release | Nowhere yet. It arrives with `aegis-deploy`'s first release |
 
 ## Where things are
 
