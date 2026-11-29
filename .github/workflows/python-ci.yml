@@ -1,0 +1,42 @@
+# Lint and tests for a Python repository, written once.
+# It runs the repository's own `make install`, `make lint` and `make test`, so CI and a
+# laptop run exactly the same commands. A job that needs more (a database, a browser,
+# sibling repositories) stays in the calling repository next to the call to this file.
+name: python-ci (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      python-versions:
+        description: 'Python versions as a JSON list, for example ["3.11","3.13"].'
+        type: string
+        default: '["3.13"]'
+      working-directory:
+        description: The folder that holds the Makefile.
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.python-versions) }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: make install
+      - run: make lint
+      - run: make test

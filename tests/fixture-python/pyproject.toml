@@ -1,0 +1,15 @@
+[project]
+name = "hello-fixture"
+version = "0.0.0"
+description = "A tiny project the selftest runs the reusable workflows against."
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["hello"]
